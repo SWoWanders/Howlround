@@ -13,6 +13,7 @@ import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
+import androidx.annotation.RequiresApi;
 import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -97,40 +98,46 @@ public class MainActivity extends BridgeActivity {
 
     private void deliver(File part, String name, String mime) {
         try {
-            if (mime.startsWith("text/calendar") || Build.VERSION.SDK_INT < 29) {
-                File out = new File(part.getParentFile(), name);
-                out.delete();
-                if (!part.renameTo(out)) throw new Exception("couldn't prepare the file");
-                Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
-                runOnUiThread(() -> {
-                    if (mime.startsWith("text/calendar")) {
-                        Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        try { startActivity(view); return; } catch (ActivityNotFoundException ignored) { }
-                    }
-                    Intent send = new Intent(Intent.ACTION_SEND).setType(mime)
-                        .putExtra(Intent.EXTRA_STREAM, uri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    startActivity(Intent.createChooser(send, "Save or share " + name));
-                });
+            if (Build.VERSION.SDK_INT >= 29 && !mime.startsWith("text/calendar")) {
+                saveToDownloads(part, name, mime);
                 return;
             }
-            ContentResolver cr = getContentResolver();
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-            v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER);
-            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            if (uri == null) throw new Exception("the phone wouldn't create the file");
-            try (OutputStream os = cr.openOutputStream(uri); InputStream in = new FileInputStream(part)) {
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
-            }
-            part.delete();
-            toast("Saved to Downloads/" + FOLDER + "/" + name);
+            File out = new File(part.getParentFile(), name);
+            out.delete();
+            if (!part.renameTo(out)) throw new Exception("couldn't prepare the file");
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
+            runOnUiThread(() -> {
+                if (mime.startsWith("text/calendar")) {
+                    Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try { startActivity(view); return; } catch (ActivityNotFoundException ignored) { }
+                }
+                Intent send = new Intent(Intent.ACTION_SEND).setType(mime)
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(send, "Save or share " + name));
+            });
         } catch (Exception e) {
             toast("Couldn't save " + name + ": " + e.getMessage());
         }
+    }
+
+    @RequiresApi(29)
+    private void saveToDownloads(File part, String name, String mime) throws Exception {
+        ContentResolver cr = getContentResolver();
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER);
+        Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+        if (uri == null) throw new Exception("the phone wouldn't create the file");
+        try (OutputStream os = cr.openOutputStream(uri); InputStream in = new FileInputStream(part)) {
+            if (os == null) throw new Exception("the phone wouldn't open the file");
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+        }
+        part.delete();
+        toast("Saved to Downloads/" + FOLDER + "/" + name);
     }
 }
