@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.swowanders.howlround",
+  "appName": "Howlround",
+  "webDir": "www",
+  "backgroundColor": "#14100C",
+  "android": {
+    "allowMixedContent": false
+  }
+}
