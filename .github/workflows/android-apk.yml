@@ -39,13 +39,15 @@ jobs:
         env:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.0.${{ github.run_number }}
+        run: bash android-app/build.sh 2>&1 | tee build.log
+
+      - name: Show why the Android build failed
+        if: failure()
         run: |
-          set -o pipefail
-          bash android-app/build.sh 2>&1 | tee build.log || {
-            grep -E "error:|FAILED|What went wrong|Exception|ERR!|^e: " build.log | head -20 | while IFS= read -r l; do echo "::error::$l"; done
-            tail -25 build.log | while IFS= read -r l; do echo "::error::$l"; done
-            exit 1
-          }
+          touch build.log
+          { grep -E "error:|FAILED|What went wrong|Exception|ERR!|^e: " build.log | head -15; tail -30 build.log; } \
+            | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }' | sed 's/^/::error title=Android build log::/'
+          echo
 
       - name: Sign APK
         id: sign
@@ -101,8 +103,15 @@ jobs:
           npm install --no-audit --no-fund
           npm pkg set version=1.0.${{ github.run_number }}
           export EXE_NAME="$(node -p "require('./app.json').name.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')")-${{ github.run_number }}"
-          npx electron-builder --win portable --x64 --publish never 2>&1 | tee ../eb.log || { tail -25 ../eb.log | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+          npx electron-builder --win portable --x64 --publish never 2>&1 | tee ../eb.log
           ls -la dist
+
+      - name: Show why the Windows build failed
+        if: failure()
+        run: |
+          touch eb.log
+          tail -30 eb.log | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }' | sed 's/^/::error title=Windows build log::/'
+          echo
 
       - uses: actions/upload-artifact@v4
         with:
