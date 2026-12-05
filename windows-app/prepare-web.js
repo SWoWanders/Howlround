@@ -7,7 +7,8 @@ const path = require('path');
 const HERE = __dirname;
 const ROOT = path.dirname(HERE);
 const WWW = path.join(HERE, 'www');
-const SKIP = new Set(['.git', '.github', 'android-app', 'windows-app', 'README.md', '.nojekyll', 'node_modules']);
+const cfg = require('./app.json');
+const SKIP = new Set(['.git', '.github', 'android-app', 'windows-app', 'README.md', '.nojekyll', 'node_modules', ...(cfg.skip || [])]);
 
 fs.rmSync(WWW, { recursive: true, force: true });
 fs.mkdirSync(WWW);

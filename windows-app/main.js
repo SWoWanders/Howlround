@@ -56,12 +56,18 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
 
-  protocol.handle('app', req => {
+  protocol.handle('app', async req => {
     let p = decodeURIComponent(new URL(req.url).pathname);
     if (p.endsWith('/')) p += 'index.html';
     const file = path.normalize(path.join(WWW, p));
     if (!file.startsWith(WWW)) return new Response('Not found', { status: 404 });
-    return net.fetch(pathToFileURL(file).toString());
+    const res = await net.fetch(pathToFileURL(file).toString());
+    if (!cfg.isolate || !/\.html?$/i.test(file)) return res;
+    // Cross-origin isolation, so the app can use every processor core.
+    const h = new Headers(res.headers);
+    h.set('Cross-Origin-Opener-Policy', 'same-origin');
+    h.set('Cross-Origin-Embedder-Policy', 'credentialless');
+    return new Response(res.body, { status: res.status, headers: h });
   });
 
   // Some of the app's online services only answer the website's own address,
